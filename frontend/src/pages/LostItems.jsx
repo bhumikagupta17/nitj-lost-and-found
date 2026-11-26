@@ -34,7 +34,7 @@ function LostCard({ report }) {
 
       <div className="h-px my-2" style={{ backgroundColor: '#DCE8F7' }} />
 
-      <div className="flex items-center justify-between text-xs mb-3" style={{ color: '#9CA3AF' }}>
+      <div className="flex items-center justify-between text-xs" style={{ color: '#9CA3AF' }}>
         {report.last_seen_location
           ? <span className="truncate mr-2">📍 Last seen: {report.last_seen_location}</span>
           : <span className="truncate mr-2">📍 Location unknown</span>
@@ -44,16 +44,10 @@ function LostCard({ report }) {
         )}
       </div>
 
-      {/* Owner info — shown publicly */}
-      {report.users && (
-        <div className="text-xs px-3 py-2 rounded-xl" style={{ backgroundColor: '#EAF4FF' }}>
-          <span className="font-medium" style={{ color: '#374151' }}>Owner: </span>
-          <span style={{ color: '#1976D2' }}>
-            {report.users.name}
-            {report.users.department && ` · ${report.users.department}`}
-          </span>
-        </div>
-      )}
+      {/* Contact goes through Security Desk — no direct owner info shown publicly */}
+      <div className="text-xs px-3 py-2 rounded-xl mt-3" style={{ backgroundColor: '#EAF4FF', color: '#1565A7' }}>
+        📦 If found, hand it to the Security Desk
+      </div>
     </div>
   )
 }
@@ -74,7 +68,7 @@ export default function LostItems() {
       setLoading(true)
       const { data } = await supabase
         .from('lost_reports')
-        .select('*, users(name, department)')
+        .select('*')
         .eq('status', 'open')
         .order('created_at', { ascending: false })
       setReports(data || [])
