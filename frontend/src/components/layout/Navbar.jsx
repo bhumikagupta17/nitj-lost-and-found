@@ -20,7 +20,6 @@ export default function Navbar() {
       style={{ background: 'linear-gradient(135deg, #0D3B6E 0%, #1565A7 60%, #1976D2 100%)' }}
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
-
         {/* Logo */}
         <button
           onClick={() => navigate('/')}
@@ -45,18 +44,6 @@ export default function Navbar() {
 
         {/* Right side */}
         <div className="flex items-center gap-2 sm:gap-3">
-
-          {/* Live badge */}
-          <div
-            className="hidden sm:flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border border-white/20"
-            style={{ backgroundColor: 'rgba(255,255,255,0.1)', color: '#BFDBFE' }}
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-300 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-300" />
-            </span>
-            Live on campus
-          </div>
 
           {/* Lost Items link */}
           <button
