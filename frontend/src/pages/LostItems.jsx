@@ -65,15 +65,17 @@ export default function LostItems() {
 
   useEffect(() => {
     async function fetch() {
-      setLoading(true)
-      const { data } = await supabase
-        .from('lost_reports')
-        .select('*')
-        .eq('status', 'open')
-        .order('created_at', { ascending: false })
-      setReports(data || [])
-      setLoading(false)
-    }
+  setLoading(true)
+  const { data, error } = await supabase
+    .from('lost_reports')
+    .select('*')
+    .eq('status', 'open')
+    .order('created_at', { ascending: false })
+  console.log('DATA:', data)
+  console.log('ERROR:', error)
+  setReports(data || [])
+  setLoading(false)
+}
     fetch()
   }, [])
 
