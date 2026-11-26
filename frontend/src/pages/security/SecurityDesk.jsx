@@ -236,13 +236,18 @@ export default function SecurityDesk() {
   const [actionLoading, setActionLoading] = useState(null)
   const [error, setError] = useState('')
 
+  // ✅ ALL hooks BEFORE any early return
+  useEffect(() => {
+    // Guard inside the effect — hook itself always runs (React rule)
+    if (!user || (profile?.role !== 'security' && profile?.role !== 'admin')) return
+    fetchItems()
+  }, [tab, user, profile])
+
+  // Early returns AFTER all hooks
   if (authLoading) return (
     <div className="min-h-screen flex items-center justify-center text-sm" style={{ backgroundColor: '#F4F7FB', color: '#9CA3AF' }}>Loading…</div>
   )
   if (!user || (profile?.role !== 'security' && profile?.role !== 'admin')) return <AccessDenied />
-
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  useEffect(() => { fetchItems() }, [tab])
 
   async function fetchItems() {
     setLoading(true)
@@ -253,7 +258,6 @@ export default function SecurityDesk() {
     }
     const statuses = statusMap[tab] || ['active']
 
-    // Fetch items + count interests per item
     const { data, error: err } = await supabase
       .from('found_items')
       .select('*, users(name, department)')
