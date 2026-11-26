@@ -260,7 +260,7 @@ export default function SecurityDesk() {
 
     const { data, error: err } = await supabase
       .from('found_items')
-      .select('*, users(name, department)')
+      .select('*, users!reported_by(name, department)')
       .in('status', statuses)
       .order('created_at', { ascending: true })
 
