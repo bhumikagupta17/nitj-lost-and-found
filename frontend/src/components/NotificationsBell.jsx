@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../hooks/useNotifications'
 
 const TYPE_ICON = {
-  // Legacy claim types (kept for backward compat)
+  // Legacy claim types (kept for backward compat with old notifications in DB)
   claim_received: '📬',
   claim_accepted: '🎉',
   claim_rejected: '❌',
@@ -45,13 +45,13 @@ export function NotificationsBell() {
   function handleClick(n) {
     markRead(n.id)
     setOpen(false)
-    const { claim_id, item_id } = n.meta || {}
+    const { item_id } = n.meta || {}
     // New flow
     if (n.type === 'interest_received') navigate('/security')
     else if (n.type === 'item_match' && item_id) navigate(`/item/${item_id}`)
-    // Legacy
+    // Legacy (chat removed — fall back to item page or dashboard)
     else if (n.type === 'claim_received') navigate('/dashboard')
-    else if (n.type === 'claim_accepted' && claim_id) navigate(`/chat/${claim_id}`)
+    else if (n.type === 'claim_accepted' && item_id) navigate(`/item/${item_id}`)
     else if (n.type === 'claim_rejected' && item_id) navigate(`/item/${item_id}`)
     else navigate('/dashboard')
   }
