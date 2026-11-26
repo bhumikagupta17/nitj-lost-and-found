@@ -50,6 +50,8 @@ function ActionCard({ icon, iconBg, iconColor, label, sub, onClick }) {
 
 function ItemCard({ item, tab, onClick }) {
   const cs = getCatStyle(item.category)
+  // found_items uses `location`, lost_reports uses `last_seen_location`
+  const locationLabel = item.location || item.last_seen_location || 'Unknown'
   return (
     <div
       onClick={onClick}
@@ -79,7 +81,7 @@ function ItemCard({ item, tab, onClick }) {
       )}
       <div className="h-px mb-3" style={{ backgroundColor: '#DCE8F7' }} />
       <div className="flex items-center justify-between text-xs" style={{ color: '#9CA3AF' }}>
-        <span className="truncate mr-2">📍 {item.location}</span>
+        <span className="truncate mr-2">📍 {locationLabel}</span>
         <span className="shrink-0">{formatDate(item.created_at)}</span>
       </div>
       <p className="mt-3 text-xs font-semibold text-right transition-colors group-hover:opacity-80" style={{ color: '#1565A7' }}>
@@ -106,7 +108,7 @@ export default function Home() {
       const [{ count: found }, { count: available }, { count: lost }] = await Promise.all([
         supabase.from('found_items').select('*', { count: 'exact', head: true }).in('status', ['active', 'claimed', 'escalated', 'stored']),
         supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-        supabase.from('lost_items').select('*', { count: 'exact', head: true }).eq('status', 'active'),
+        supabase.from('lost_reports').select('*', { count: 'exact', head: true }).eq('status', 'open'), // ← fixed: lost_reports
       ])
       setStats({ found: found ?? 0, available: available ?? 0, lost: lost ?? 0 })
     }
@@ -124,9 +126,10 @@ export default function Home() {
       const { data, error } = await q
       if (!error) setItems(data || [])
     } else {
-      let q = supabase.from('lost_items').select('*').eq('status', 'active').order('created_at', { ascending: false })
+      // ← fixed: lost_reports instead of lost_items, status 'open' instead of 'active'
+      let q = supabase.from('lost_reports').select('*').eq('status', 'open').order('created_at', { ascending: false })
       if (filterCategory) q = q.eq('category', filterCategory)
-      if (filterLocation) q = q.eq('location', filterLocation)
+      if (filterLocation) q = q.eq('last_seen_location', filterLocation) // ← fixed: correct column name
       const { data, error } = await q
       if (!error) setItems(data || [])
     }
@@ -137,7 +140,7 @@ export default function Home() {
     ? items.filter(it =>
         (it.title || '').toLowerCase().includes(search.toLowerCase()) ||
         (it.description || '').toLowerCase().includes(search.toLowerCase()) ||
-        (it.location || '').toLowerCase().includes(search.toLowerCase())
+        (it.location || it.last_seen_location || '').toLowerCase().includes(search.toLowerCase())
       )
     : items
 
