@@ -40,7 +40,6 @@ export function NotificationsBell() {
 
   function handleOpen() {
     setOpen(o => !o)
-    if (!open && unreadCount > 0) markAllRead()
   }
 
   function handleClick(n) {

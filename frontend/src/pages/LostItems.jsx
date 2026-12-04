@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../hooks/useAuth'
+import { CATEGORIES } from '../lib/constants'
 
 function daysSince(d) {
   return Math.floor((Date.now() - new Date(d).getTime()) / 86400000)
@@ -54,28 +54,22 @@ function LostCard({ report }) {
 
 export default function LostItems() {
   const navigate = useNavigate()
-  const { user } = useAuth()
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
 
-  const CATEGORIES = ['All', 'Electronics', 'Bag / Backpack', 'Wallet / Purse', 'ID / Card',
-    'Keys', 'Books / Notes', 'Clothing', 'Jewellery', 'Stationery', 'Other']
-
   useEffect(() => {
     async function fetch() {
-  setLoading(true)
-  const { data, error } = await supabase
-    .from('lost_reports')
-    .select('*')
-    .eq('status', 'open')
-    .order('created_at', { ascending: false })
-  console.log('DATA:', data)
-  console.log('ERROR:', error)
-  setReports(data || [])
-  setLoading(false)
-}
+      setLoading(true)
+      const { data } = await supabase
+        .from('lost_reports')
+        .select('*')
+        .eq('status', 'open')
+        .order('created_at', { ascending: false })
+      setReports(data || [])
+      setLoading(false)
+    }
     fetch()
   }, [])
 
@@ -128,7 +122,7 @@ export default function LostItems() {
 
         {/* Category chips */}
         <div className="flex gap-2 flex-wrap mb-5">
-          {CATEGORIES.map(cat => (
+          {['All', ...CATEGORIES].map(cat => (
             <button
               key={cat}
               onClick={() => setCategory(cat)}

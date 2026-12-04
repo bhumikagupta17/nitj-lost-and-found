@@ -2,11 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
-
-const CATEGORIES = [
-  'Electronics', 'Bag / Backpack', 'Wallet / Purse', 'ID / Card',
-  'Keys', 'Books / Notes', 'Clothing', 'Jewellery', 'Stationery', 'Other',
-]
+import { CATEGORIES, LOCATIONS } from '../../lib/constants'
 
 export default function ReportLost() {
   const navigate = useNavigate()
@@ -40,7 +36,7 @@ export default function ReportLost() {
       title:              form.title.trim(),
       category:           form.category,
       description:        form.description.trim() || null,
-      last_seen_location: form.last_seen_location.trim() || null,
+      last_seen_location: form.last_seen_location || null,
       lost_date:          form.lost_date || null,
     })
 
@@ -142,15 +138,15 @@ export default function ReportLost() {
             <label className="block text-xs font-semibold mb-1.5" style={{ color: '#374151' }}>
               Where did you last have it? <span className="font-normal" style={{ color: '#9CA3AF' }}>(optional)</span>
             </label>
-            <input
-              type="text"
+            <select
               value={form.last_seen_location}
               onChange={e => set('last_seen_location', e.target.value)}
-              placeholder="e.g. Library, Block 3 classroom, Canteen"
-              className="w-full rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1565A7]"
-              style={{ border: '1.5px solid #DCE8F7', color: '#1A2C45', backgroundColor: '#fff' }}
-              maxLength={120}
-            />
+              className="w-full rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1565A7] bg-white"
+              style={{ border: '1.5px solid #DCE8F7', color: form.last_seen_location ? '#1A2C45' : '#9CA3AF' }}
+            >
+              <option value="">Select a location</option>
+              {LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}
+            </select>
           </div>
 
           {/* Date lost */}

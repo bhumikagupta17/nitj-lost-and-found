@@ -68,6 +68,8 @@ function ItemCard({ item, tab, onClick }) {
         {tab === 'found' && (
           item.status === 'claimed'
             ? <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>⏳ Claimed</span>
+            : item.status === 'in_custody'
+            ? <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#EAF4FF', color: '#1565A7' }}>📦 With Security</span>
             : <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#D1FAE5', color: '#065F46' }}>✓ Available</span>
         )}
         {tab === 'lost' && (
@@ -108,7 +110,7 @@ export default function Home() {
       const [{ count: found }, { count: available }, { count: lost }] = await Promise.all([
         supabase.from('found_items').select('*', { count: 'exact', head: true }).in('status', ['active', 'claimed', 'escalated', 'stored']),
         supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-        supabase.from('lost_reports').select('*', { count: 'exact', head: true }).eq('status', 'open'), // ← fixed: lost_reports
+        supabase.from('lost_reports').select('*', { count: 'exact', head: true }).eq('status', 'open'),
       ])
       setStats({ found: found ?? 0, available: available ?? 0, lost: lost ?? 0 })
     }
@@ -120,16 +122,16 @@ export default function Home() {
   async function fetchItems() {
     setLoading(true)
     if (tab === 'found') {
-      let q = supabase.from('found_items').select('*').in('status', ['active', 'claimed']).order('created_at', { ascending: false })
+      // ✅ FIXED: include in_custody so security-held items still show on Home
+      let q = supabase.from('found_items').select('*').in('status', ['active', 'claimed', 'in_custody']).order('created_at', { ascending: false })
       if (filterCategory) q = q.eq('category', filterCategory)
       if (filterLocation) q = q.eq('location', filterLocation)
       const { data, error } = await q
       if (!error) setItems(data || [])
     } else {
-      // ← fixed: lost_reports instead of lost_items, status 'open' instead of 'active'
       let q = supabase.from('lost_reports').select('*').eq('status', 'open').order('created_at', { ascending: false })
       if (filterCategory) q = q.eq('category', filterCategory)
-      if (filterLocation) q = q.eq('last_seen_location', filterLocation) // ← fixed: correct column name
+      if (filterLocation) q = q.eq('last_seen_location', filterLocation)
       const { data, error } = await q
       if (!error) setItems(data || [])
     }
