@@ -105,6 +105,11 @@ export default function Home() {
   const [search, setSearch] = useState('')
   const [stats, setStats] = useState({ found: '—', available: '—', lost: '—' })
 
+  // Redirect security users straight to their desk
+  useEffect(() => {
+    if (profile?.role === 'security') navigate('/security', { replace: true })
+  }, [profile?.role])
+
   useEffect(() => {
     async function loadStats() {
       const [{ count: found }, { count: available }, { count: lost }] = await Promise.all([
@@ -152,8 +157,6 @@ export default function Home() {
     { icon: '🔍', iconBg: '#FFEDD5', iconColor: '#9A3412', label: 'Report Lost', sub: 'Report what you lost', onClick: () => navigate('/report-lost') },
     profile?.role === 'admin'
       ? { icon: '🛡️', iconBg: '#EDE9FE', iconColor: '#5B21B6', label: 'Admin Panel', sub: 'Manage portal', onClick: () => navigate('/admin') }
-      : profile?.role === 'security'
-      ? { icon: '🚨', iconBg: '#FEE2E2', iconColor: '#991B1B', label: 'Security Desk', sub: 'Escalated items', onClick: () => navigate('/security') }
       : { icon: '💡', iconBg: '#EAF4FF', iconColor: '#1565A7', label: 'How it works', sub: 'Find → Report → Security → Return', onClick: null },
   ]
 

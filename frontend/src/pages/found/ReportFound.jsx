@@ -104,7 +104,7 @@ export default function ReportFound() {
               📷 Photo <span style={{ color: '#DC2626' }}>*</span>
             </label>
             <p className="text-xs mb-3" style={{ color: '#9CA3AF' }}>
-              Required. Photo stays hidden until you accept a claim — it's used to verify ownership.
+              Required. Photo stays hidden until security verifies the owner — it's used to confirm the item.
             </p>
             {preview ? (
               <div className="relative">
@@ -232,14 +232,14 @@ export default function ReportFound() {
           {/* Info box */}
           <div className="rounded-2xl p-4" style={{ backgroundColor: '#EAF4FF', border: '1px solid #93C6F0' }}>
             <p className="text-sm font-semibold mb-1.5" style={{ color: '#1A2C45' }}>
-              🔒 How ownership verification works:
+              🔒 What happens after you post:
             </p>
             <ol className="space-y-1" style={{ listStyleType: 'decimal', paddingLeft: '1.2rem' }}>
               {[
-                'Your photo stays hidden — claimers cannot see it',
-                'A claimer must describe the item from memory to prove ownership',
-                'You read their description and decide to accept or reject',
-                'Only after you accept does the claimer see the photo & get your contact',
+                'Your photo stays hidden — students cannot see it',
+                'Students who think it\'s theirs describe the item from memory',
+                'Security collects the item from you and brings it to the Security Desk',
+                'Security reviews the submissions and returns it to the rightful owner with ID verification',
               ].map((line, i) => (
                 <li key={i} className="text-xs" style={{ color: '#1976D2' }}>{line}</li>
               ))}
