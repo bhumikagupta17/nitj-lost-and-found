@@ -48,7 +48,7 @@ function SecurityHome({ profile }) {
 
       {/* Hero */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-6">
-        <div className="rounded-2xl sm:rounded-3xl p-5 sm:p-8" style={{ backgroundColor: '#1A2C45' }}>
+        <div className="rounded-2xl sm:rounded-3xl p-5 sm:p-8" style={{ backgroundColor: '#1565A7' }}>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] mb-2" style={{ color: '#93C6F0' }}>
             NIT Jalandhar · Security Staff
           </p>
@@ -56,7 +56,7 @@ function SecurityHome({ profile }) {
             className="text-xl sm:text-2xl font-bold text-white mb-1"
             style={{ fontFamily: "'Lora', 'Georgia', serif" }}
           >
-            Welcome, {(profile?.name ?? 'Security Desk').split(' ')[0]} 🔒
+            Welcome, {(profile?.name ?? 'Officer').split(' ')[0]} 🔒
           </h1>
           <p className="text-xs sm:text-sm mb-5" style={{ color: '#93C6F0' }}>
             Here's what needs your attention today.
@@ -261,7 +261,8 @@ function ItemCard({ item, tab, onClick }) {
 }
 
 export default function Home() {
-  const { profile } = useAuth()
+  const { profile, loading } = useAuth()
+  if (loading) return null
   if (profile?.role === 'security') return <SecurityHome profile={profile} />
   return <StudentHome />
 }
