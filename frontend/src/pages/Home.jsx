@@ -24,7 +24,7 @@ function SecurityHome({ profile }) {
         supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'in_custody'),
         supabase.from('claim_interests').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
         supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'closed').gte('updated_at', today),
-        supabase.from('found_items').select('id,title,category,location,created_at,updated_at').eq('status', 'in_custody').order('updated_at', { ascending: false }).limit(6),
+        supabase.from('found_items').select('id,title,category,location,created_at').eq('status', 'in_custody').order('created_at', { ascending: false }).limit(6),
       ])
       setStats({
         inCustody: inCustody ?? 0,
@@ -145,7 +145,7 @@ function SecurityHome({ profile }) {
                 <div className="h-px mb-2" style={{ backgroundColor: '#DCE8F7' }} />
                 <div className="flex items-center justify-between text-xs" style={{ color: '#9CA3AF' }}>
                   <span className="truncate mr-2">📍 {item.location || '—'}</span>
-                  <span className="shrink-0">{new Date(item.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                  <span className="shrink-0">{new Date(item.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
                 </div>
                 <p className="mt-2 text-xs font-semibold text-right group-hover:opacity-70 transition-opacity" style={{ color: '#1565A7' }}>
                   Review →
