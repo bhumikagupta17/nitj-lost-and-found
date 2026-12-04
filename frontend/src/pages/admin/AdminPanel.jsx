@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../../../lib/supabase'
-import { useAuth } from '../../../hooks/useAuth'
+import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../hooks/useAuth'
 
 // ✅ FIXED: removed unused INPUT constant
 
@@ -79,8 +79,6 @@ function OverviewTab() {
   useEffect(() => { loadStats() }, [])
 
   async function loadStats() {
-    // ✅ FIXED: was querying 'claims' table (non-existent).
-    // Now queries: found_items, lost_reports, interests (pending), users
     const [
       { count: totalFound },
       { count: activeFound },
@@ -134,8 +132,6 @@ function ItemsTab({ navigate }) {
 
   async function loadItems() {
     setLoading(true)
-    // ✅ FIXED: was '.select("*, users(name,email,department)")' — ambiguous FK.
-    // Must use explicit FK hint to resolve the relationship correctly.
     let q = supabase
       .from('found_items')
       .select('*, users!reported_by(name, email, department)')
@@ -150,17 +146,14 @@ function ItemsTab({ navigate }) {
   }
 
   async function handleDelete(id) {
-    // ✅ FIXED: removed window.confirm (blocked on HTTPS/Vercel)
     const { error } = await supabase.from('found_items').delete().eq('id', id)
     if (!error) setItems(prev => prev.filter(i => i.id !== id))
   }
 
   return (
     <div className="space-y-4">
-      {/* Filter */}
       <div className="flex gap-2 items-center flex-wrap">
         <label className="text-xs font-medium" style={{ color: '#6B7280' }}>Status:</label>
-        {/* ✅ FIXED: added 'in_custody' to filter options */}
         {['all', 'active', 'in_custody', 'claimed', 'closed', 'escalated'].map(s => (
           <button
             key={s}
@@ -241,7 +234,6 @@ function LostReportsTab({ navigate }) {
   }
 
   async function handleDelete(id) {
-    // ✅ FIXED: removed window.confirm
     const { error } = await supabase.from('lost_reports').delete().eq('id', id)
     if (!error) setReports(prev => prev.filter(r => r.id !== id))
   }
@@ -307,8 +299,6 @@ function LostReportsTab({ navigate }) {
 }
 
 /* ─── INTERESTS (was Claims) ─────────────────────────────────── */
-// ✅ FIXED: entire tab previously queried 'claims' table (non-existent).
-// Now queries 'interests' table with correct joins.
 function InterestsTab() {
   const [interests, setInterests] = useState([])
   const [loading, setLoading] = useState(true)
@@ -332,7 +322,6 @@ function InterestsTab() {
   }
 
   async function updateStatus(id, status) {
-    // ✅ FIXED: removed window.confirm
     const { error } = await supabase
       .from('interests')
       .update({ status })
@@ -466,7 +455,6 @@ function UsersTab() {
 
 /* ─── HELPERS ────────────────────────────────────────────────── */
 function StatusChip({ status }) {
-  // ✅ FIXED: added 'in_custody' + lost_report statuses (open, resolved)
   const map = {
     active:     { bg: '#ECFDF5', color: '#059669' },
     in_custody: { bg: '#EAF4FF', color: '#1565A7' },
