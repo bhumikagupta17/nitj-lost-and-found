@@ -4,6 +4,173 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { CATEGORIES, LOCATIONS } from '../lib/constants'
 
+// ─── Security Home ────────────────────────────────────────────────────────────
+
+function SecurityHome({ profile }) {
+  const navigate = useNavigate()
+  const [stats, setStats] = useState({ inCustody: '—', pending: '—', returned: '—' })
+  const [custodyItems, setCustodyItems] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function load() {
+      const today = new Date().toISOString().slice(0, 10)
+      const [
+        { count: inCustody },
+        { count: pending },
+        { count: returned },
+        { data: items },
+      ] = await Promise.all([
+        supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'in_custody'),
+        supabase.from('claim_interests').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'closed').gte('updated_at', today),
+        supabase.from('found_items').select('id,title,category,location,created_at,updated_at').eq('status', 'in_custody').order('updated_at', { ascending: false }).limit(6),
+      ])
+      setStats({
+        inCustody: inCustody ?? 0,
+        pending:   pending  ?? 0,
+        returned:  returned ?? 0,
+      })
+      setCustodyItems(items || [])
+      setLoading(false)
+    }
+    load()
+  }, [])
+
+  const CAT_ICON = {
+    'Mobile Phone': '📱', 'Laptop': '💻', 'Keys': '🔑', 'Wallet': '👛',
+    'Bags': '🎒', 'Spectacles': '👓', 'ID Card': '🪪', 'Stationery': '✏️',
+    'Clothing': '👕', 'Books': '📚', 'Electronics': '🔌', 'Other': '📦',
+  }
+
+  return (
+    <div className="min-h-screen" style={{ backgroundColor: '#F4F7FB' }}>
+
+      {/* Hero */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-6">
+        <div className="rounded-2xl sm:rounded-3xl p-5 sm:p-8" style={{ backgroundColor: '#1A2C45' }}>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] mb-2" style={{ color: '#93C6F0' }}>
+            NIT Jalandhar · Security Staff
+          </p>
+          <h1
+            className="text-xl sm:text-2xl font-bold text-white mb-1"
+            style={{ fontFamily: "'Lora', 'Georgia', serif" }}
+          >
+            Welcome, {(profile?.name ?? 'Security Desk').split(' ')[0]} 🔒
+          </h1>
+          <p className="text-xs sm:text-sm mb-5" style={{ color: '#93C6F0' }}>
+            Here's what needs your attention today.
+          </p>
+
+          {/* Stats row */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            {[
+              { value: stats.inCustody, label: 'In Custody',      icon: '📦', bg: 'rgba(255,255,255,0.1)' },
+              { value: stats.pending,   label: 'Pending Reviews', icon: '🕐', bg: stats.pending > 0 ? 'rgba(239,68,68,0.25)' : 'rgba(255,255,255,0.1)' },
+              { value: stats.returned,  label: 'Returned Today',  icon: '✅', bg: 'rgba(255,255,255,0.1)' },
+            ].map(s => (
+              <div
+                key={s.label}
+                className="rounded-xl px-3 py-3 text-center"
+                style={{ backgroundColor: s.bg }}
+              >
+                <p className="text-xl sm:text-2xl font-bold text-white">{s.value}</p>
+                <p className="text-[10px] sm:text-xs mt-0.5" style={{ color: '#93C6F0' }}>{s.icon} {s.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Quick actions */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-6">
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            onClick={() => navigate('/security')}
+            className="text-left bg-white rounded-2xl p-4 sm:p-5 border hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all"
+            style={{ borderColor: '#DCE8F7' }}
+          >
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl mb-3"
+              style={{ backgroundColor: '#EAF4FF' }}>🔐</div>
+            <p className="text-sm font-bold" style={{ color: '#1A2C45' }}>Security Desk</p>
+            <p className="text-xs mt-0.5" style={{ color: '#6B7280' }}>Manage custody & verify claims</p>
+          </button>
+          <button
+            onClick={() => navigate('/security')}
+            className="text-left bg-white rounded-2xl p-4 sm:p-5 border hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all"
+            style={{ borderColor: '#DCE8F7' }}
+          >
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl mb-3"
+              style={{ backgroundColor: '#FEF3C7' }}>🕐</div>
+            <p className="text-sm font-bold" style={{ color: '#1A2C45' }}>Pending Reviews</p>
+            <p className="text-xs mt-0.5" style={{ color: '#6B7280' }}>
+              {stats.pending === '—' ? 'Loading…' : stats.pending > 0 ? `${stats.pending} waiting` : 'All caught up'}
+            </p>
+          </button>
+        </div>
+      </div>
+
+      {/* Items in custody */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-12">
+        <h2
+          className="text-base sm:text-lg font-bold mb-4"
+          style={{ fontFamily: "'Lora', 'Georgia', serif", color: '#1A2C45' }}
+        >
+          📦 Items at Security Desk
+        </h2>
+
+        {loading ? (
+          <p className="text-sm text-center py-10" style={{ color: '#9CA3AF' }}>Loading…</p>
+        ) : custodyItems.length === 0 ? (
+          <div className="text-center py-14">
+            <p className="text-4xl mb-3">📭</p>
+            <p className="text-sm" style={{ color: '#6B7280' }}>No items currently in custody.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {custodyItems.map(item => (
+              <div
+                key={item.id}
+                onClick={() => navigate(`/item/${item.id}`)}
+                className="bg-white rounded-2xl p-4 border cursor-pointer hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] transition-all group"
+                style={{ borderColor: '#DCE8F7' }}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-2xl">{CAT_ICON[item.category] || '📦'}</span>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                    style={{ backgroundColor: '#EAF4FF', color: '#1565A7' }}>📦 In Custody</span>
+                </div>
+                <p className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: '#1565A7' }}>{item.category}</p>
+                <p className="font-semibold text-sm mb-2 leading-snug" style={{ color: '#1A2C45' }}>{item.title}</p>
+                <div className="h-px mb-2" style={{ backgroundColor: '#DCE8F7' }} />
+                <div className="flex items-center justify-between text-xs" style={{ color: '#9CA3AF' }}>
+                  <span className="truncate mr-2">📍 {item.location || '—'}</span>
+                  <span className="shrink-0">{new Date(item.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                </div>
+                <p className="mt-2 text-xs font-semibold text-right group-hover:opacity-70 transition-opacity" style={{ color: '#1565A7' }}>
+                  Review →
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {custodyItems.length > 0 && (
+          <div className="text-center mt-5">
+            <button
+              onClick={() => navigate('/security')}
+              className="text-sm font-semibold px-5 py-2.5 rounded-xl transition-all hover:opacity-90 active:scale-95"
+              style={{ backgroundColor: '#1565A7', color: '#fff' }}
+            >
+              Go to Security Desk →
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const CAT_STYLE = {
   'Mobile Phone':    { icon: '📱', bg: '#D1FAE5', color: '#065F46' },
   'Laptop':          { icon: '💻', bg: '#DBEAFE', color: '#1E40AF' },
@@ -94,6 +261,12 @@ function ItemCard({ item, tab, onClick }) {
 }
 
 export default function Home() {
+  const { profile } = useAuth()
+  if (profile?.role === 'security') return <SecurityHome profile={profile} />
+  return <StudentHome />
+}
+
+function StudentHome() {
   const navigate = useNavigate()
   const { user, profile } = useAuth()
 
@@ -104,11 +277,6 @@ export default function Home() {
   const [filterLocation, setFilterLocation] = useState('')
   const [search, setSearch] = useState('')
   const [stats, setStats] = useState({ found: '—', available: '—', lost: '—' })
-
-  // Redirect security users straight to their desk
-  useEffect(() => {
-    if (profile?.role === 'security') navigate('/security', { replace: true })
-  }, [profile?.role])
 
   useEffect(() => {
     async function loadStats() {
