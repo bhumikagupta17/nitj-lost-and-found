@@ -10,6 +10,7 @@ const TYPE_ICON = {
   // New flow types
   interest_received: '🙋',   // security sees this: student flagged an item
   item_match: '🔍',          // student sees this: a found item might be theirs
+  item_returned: '✅',       // finder + student: case closed
 }
 
 function timeAgo(dateStr) {

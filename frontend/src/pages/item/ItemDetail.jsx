@@ -3,233 +3,290 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 
-function formatDate(d) {
-  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
 export default function ItemDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { user, profile } = useAuth()
+  const { user } = useAuth()
 
-  const [item, setItem]           = useState(null)
-  const [loading, setLoading]     = useState(true)
-  const [interest, setInterest]   = useState(null)
-  const [flagging, setFlagging]   = useState(false)
-  const [note, setNote]           = useState('')
-  const [showNoteBox, setShowNoteBox] = useState(false)
-  const [error, setError]         = useState('')
-  const [success, setSuccess]     = useState('')
+  const [item, setItem]       = useState(null)
+  const [error, setError]     = useState(null)
+  const [loading, setLoading] = useState(true)
 
-  const isSecurityOrAdmin = profile?.role === 'security' || profile?.role === 'admin'
+  // Interest / flag state
+  const [interested, setInterested]       = useState(false)
+  const [interestLoading, setInterestLoading] = useState(false)
+  const [proofNotes, setProofNotes]       = useState('')
+  const [showProofBox, setShowProofBox]   = useState(false)
+  const [flagged, setFlagged]             = useState(false)
 
-  useEffect(() => {
-    async function fetch() {
-      setLoading(true)
-      const { data, error: err } = await supabase
-        .from('found_items')
-        .select('id, title, category, description, location, status, created_at, image_url')
+  useEffect(() => { loadItem() }, [id])
+
+  async function loadItem() {
+    setLoading(true)
+    setError(null)
+
+    // ✅ FIXED: previously only queried found_items, so clicking a lost report
+    // from Home returned "Item not found". Now tries found_items first, then
+    // falls back to lost_reports, and tags the item with _type so we can render
+    // the correct UI for each.
+
+    const { data: foundData } = await supabase
+      .from('found_items')
+      .select('id, title, category, description, location, status, created_at, image_url')
+      .eq('id', id)
+      .single()
+
+    if (foundData) {
+      setItem({ ...foundData, _type: 'found' })
+    } else {
+      const { data: lostData } = await supabase
+        .from('lost_reports')
+        .select('id, title, category, description, last_seen_location, status, created_at, user_id')
         .eq('id', id)
         .single()
 
-      if (err || !data) { setError('Item not found.'); setLoading(false); return }
-      setItem(data)
-
-      if (user) {
-        const { data: existing } = await supabase
-          .from('interests')
-          .select('*')
-          .eq('item_id', id)
-          .eq('user_id', user.id)
-          .maybeSingle()
-        setInterest(existing || null)
+      if (lostData) {
+        // normalise location field so the rest of the UI can use item.location
+        setItem({ ...lostData, _type: 'lost', location: lostData.last_seen_location })
+      } else {
+        setError('Item not found.')
       }
-
-      setLoading(false)
     }
-    fetch()
-  }, [id, user])
+
+    setLoading(false)
+  }
+
+  // Check if the current user already marked interest (found items only)
+  useEffect(() => {
+    if (item?._type === 'found' && user) checkInterest()
+  }, [item, user])
+
+  async function checkInterest() {
+    const { data } = await supabase
+      .from('interests')
+      .select('id')
+      .eq('item_id', id)
+      .eq('student_id', user.id)
+      .maybeSingle()
+    setInterested(!!data)
+  }
+
+  async function handleInterest() {
+    if (!user) { navigate('/login'); return }
+    if (interested) return
+
+    setInterestLoading(true)
+    const { error } = await supabase.from('interests').insert({
+      item_id: id,
+      student_id: user.id,
+      proof_notes: proofNotes.trim() || null,
+      status: 'pending',
+    })
+    if (!error) {
+      setInterested(true)
+      setShowProofBox(false)
+    }
+    setInterestLoading(false)
+  }
 
   async function handleFlag() {
     if (!user) { navigate('/login'); return }
-    if (interest) return
-    setFlagging(true)
-    setError('')
-
-    const { data, error: err } = await supabase
-      .from('interests')
-      .insert({ item_id: id, user_id: user.id, note: note.trim() || null })
-      .select().single()
-
-    if (err) { setError('Could not submit. Try again.'); setFlagging(false); return }
-    setInterest(data)
-    setShowNoteBox(false)
-    setSuccess('Your flag has been submitted. The Security Desk will review it and contact you if it matches.')
-    setFlagging(false)
+    const { error } = await supabase.from('flags').insert({
+      item_id: id,
+      reported_by: user.id,
+    })
+    if (!error) setFlagged(true)
   }
 
-  async function handleRemoveFlag() {
-    if (!interest) return
-    setFlagging(true)
-    await supabase.from('interests').delete().eq('id', interest.id)
-    setInterest(null)
-    setSuccess('')
-    setFlagging(false)
+  function StatusBadge({ status, type }) {
+    const map = {
+      // found_items
+      active:     { bg: '#ECFDF5', color: '#059669', label: '✅ Active' },
+      in_custody: { bg: '#EAF4FF', color: '#1565A7', label: '📦 With Security' },
+      claimed:    { bg: '#FFFBEB', color: '#D97706', label: '⏳ Pending Claim' },
+      closed:     { bg: '#F3F4F6', color: '#6B7280', label: '✔ Closed' },
+      returned:   { bg: '#F3F4F6', color: '#6B7280', label: '✔ Returned' },
+      escalated:  { bg: '#FEF2F2', color: '#DC2626', label: '🚨 Escalated' },
+      // lost_reports
+      open:       { bg: '#FFF7ED', color: '#C2410C', label: '🔍 Open' },
+      resolved:   { bg: '#ECFDF5', color: '#059669', label: '✅ Resolved' },
+    }
+    const s = map[status] || { bg: '#F4F7FB', color: '#6B7280', label: status }
+    return (
+      <span className="text-xs px-3 py-1 rounded-full font-medium"
+        style={{ backgroundColor: s.bg, color: s.color }}>
+        {s.label}
+      </span>
+    )
   }
 
-  const statusBadge = {
-    active:     { label: 'Active',               bg: '#EAF4FF', color: '#1565A7' },
-    in_custody: { label: '📦 At Security Desk',  bg: '#EAF4FF', color: '#1565A7' },
-    escalated:  { label: '⚠️ Escalated',          bg: '#FFF7ED', color: '#C2410C' },
-    closed:     { label: '✅ Returned',           bg: '#F0FDF4', color: '#166534' },
-  }[item?.status] || { label: item?.status, bg: '#F4F7FB', color: '#374151' }
-
-  if (loading) return (
-    <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#F4F7FB' }}>
-      <p className="text-sm" style={{ color: '#9CA3AF' }}>Loading…</p>
-    </div>
-  )
-
-  if (error && !item) return (
-    <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#F4F7FB' }}>
-      <div className="text-center px-6">
-        <p className="text-3xl mb-2">😕</p>
-        <p className="text-sm mb-4" style={{ color: '#6B7280' }}>{error}</p>
-        <button onClick={() => navigate('/')} className="text-sm hover:underline" style={{ color: '#1565A7' }}>← Home</button>
+  /* ── Loading / error states ───────────────────────────────── */
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#F4F7FB' }}>
+        <div className="w-6 h-6 border-2 rounded-full animate-spin"
+          style={{ borderColor: '#DCE8F7', borderTopColor: '#1565A7' }} />
       </div>
-    </div>
-  )
+    )
+  }
 
+  if (error || !item) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ backgroundColor: '#F4F7FB' }}>
+        <p className="text-5xl">🔍</p>
+        <p className="text-sm font-medium" style={{ color: '#6B7280' }}>{error || 'Item not found.'}</p>
+        <button
+          onClick={() => navigate(-1)}
+          className="text-sm px-4 py-2 rounded-xl"
+          style={{ backgroundColor: '#1565A7', color: '#fff' }}
+        >
+          Go back
+        </button>
+      </div>
+    )
+  }
+
+  const isOwnLostReport = item._type === 'lost' && user?.id === item.user_id
+
+  /* ── Main render ──────────────────────────────────────────── */
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F4F7FB' }}>
-
-      {/* Header */}
-      <div className="bg-white border-b px-4 sm:px-6 py-3 sm:py-4" style={{ borderColor: '#DCE8F7' }}>
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
-          <button onClick={() => navigate(-1)} className="text-sm hover:opacity-70 active:scale-95 transition-all"
-            style={{ color: '#6B7280' }}>← Back</button>
-          <span className="text-xs px-3 py-1 rounded-full font-medium"
-            style={{ backgroundColor: statusBadge.bg, color: statusBadge.color }}>
-            {statusBadge.label}
+      {/* Back button */}
+      <div className="bg-white border-b" style={{ borderColor: '#DCE8F7' }}>
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+          <button onClick={() => navigate(-1)}
+            className="text-sm hover:opacity-70 transition-opacity"
+            style={{ color: '#1976D2' }}>
+            ← Back
+          </button>
+          {/* Type pill */}
+          <span className="text-xs px-2.5 py-0.5 rounded-full font-medium"
+            style={item._type === 'found'
+              ? { backgroundColor: '#ECFDF5', color: '#059669' }
+              : { backgroundColor: '#FFF7ED', color: '#C2410C' }}>
+            {item._type === 'found' ? '📦 Found Item' : '🔍 Lost Report'}
           </span>
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 space-y-4">
 
-        {/* Photo */}
-        {item.image_url && (
-          <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #DCE8F7' }}>
+        {/* Image (found items only) */}
+        {item._type === 'found' && item.image_url && (
+          <div className="rounded-2xl overflow-hidden border" style={{ borderColor: '#DCE8F7' }}>
             <img src={item.image_url} alt={item.title}
-              className="w-full object-cover max-h-72" />
+              className="w-full object-cover max-h-64" />
           </div>
         )}
 
-        {/* Main info */}
-        <div className="bg-white rounded-2xl border p-5" style={{ borderColor: '#DCE8F7' }}>
-          <span className="text-xs px-2 py-0.5 rounded-full mb-3 inline-block"
-            style={{ backgroundColor: '#EAF4FF', color: '#1565A7' }}>{item.category}</span>
-          <h1 className="text-lg font-bold mb-2" style={{ color: '#1A2C45', fontFamily: "'Lora','Georgia',serif" }}>
-            {item.title}
-          </h1>
+        {/* Main card */}
+        <div className="bg-white rounded-2xl border p-5 space-y-3" style={{ borderColor: '#DCE8F7' }}>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-lg font-bold" style={{ color: '#1A2C45', fontFamily: "'Lora','Georgia',serif" }}>
+              {item.title}
+            </h1>
+            <StatusBadge status={item.status} type={item._type} />
+          </div>
+
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="px-2.5 py-1 rounded-full" style={{ backgroundColor: '#F4F7FB', color: '#374151' }}>
+              {item.category}
+            </span>
+          </div>
+
           {item.description && (
-            <p className="text-sm mb-4 leading-relaxed" style={{ color: '#6B7280' }}>{item.description}</p>
+            <p className="text-sm leading-relaxed" style={{ color: '#374151' }}>{item.description}</p>
           )}
-          <div className="flex flex-wrap gap-4 text-xs" style={{ color: '#9CA3AF' }}>
-            <span>📍 {item.location}</span>
-            <span>📅 Found {formatDate(item.created_at)}</span>
+
+          <div className="pt-1 space-y-1">
+            <p className="text-sm" style={{ color: '#6B7280' }}>
+              📍 {item._type === 'lost'
+                ? (item.last_seen_location || item.location || 'Unknown location')
+                : (item.location || 'Unknown location')}
+            </p>
+            <p className="text-sm" style={{ color: '#6B7280' }}>
+              🗓 {new Date(item.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </p>
           </div>
+
+          {/* Resolved banner for lost reports */}
+          {item._type === 'lost' && item.status === 'resolved' && (
+            <div className="mt-3 rounded-xl p-3" style={{ backgroundColor: '#EAF4FF', border: '1px solid #93C6F0' }}>
+              <p className="text-sm font-semibold" style={{ color: '#1565A7' }}>✅ This item was found!</p>
+              <p className="text-xs mt-0.5" style={{ color: '#1976D2' }}>
+                Visit the Security Desk with your ID card to collect it.
+              </p>
+            </div>
+          )}
         </div>
 
-        {/* HOW TO COLLECT */}
-        <div className="rounded-2xl px-4 py-4 text-sm"
-          style={{ backgroundColor: '#EAF4FF', border: '1px solid #93C6F0', color: '#1565A7' }}>
-          <p className="font-semibold mb-1">📦 How to collect this item</p>
-          <p className="text-xs leading-relaxed" style={{ color: '#374151' }}>
-            {item.status === 'in_custody'
-              ? 'This item is currently at the Security Desk. Visit with your ID and describe the item to verify ownership. The security guard will hand it over.'
-              : "Once the Security Guard collects this item, it will be available at the Security Desk. You'll be notified if your lost report matches this item."
-            }
-          </p>
-        </div>
+        {/* ── Actions — only for found items (and not user's own lost report) ── */}
+        {item._type === 'found' && (
+          <div className="space-y-3">
+            {/* Interest button */}
+            {!isOwnLostReport && (
+              <div className="bg-white rounded-2xl border p-4 space-y-3" style={{ borderColor: '#DCE8F7' }}>
+                <p className="text-sm font-semibold" style={{ color: '#1A2C45' }}>Is this yours?</p>
 
-        {/* INTEREST FLAG */}
-        {user && !isSecurityOrAdmin && item.status !== 'closed' && (
-          <div className="bg-white rounded-2xl border p-5" style={{ borderColor: '#DCE8F7' }}>
-            <p className="text-sm font-semibold mb-1" style={{ color: '#1A2C45' }}>
-              🙋 Think this is yours?
-            </p>
-            <p className="text-xs mb-4 leading-relaxed" style={{ color: '#6B7280' }}>
-              Flag it and the Security Guard will review. <strong>Do not contact the finder directly</strong> —
-              all handovers go through the Security Desk.
-            </p>
-
-            {success && (
-              <div className="rounded-xl px-4 py-3 mb-3 text-xs"
-                style={{ backgroundColor: '#EAF4FF', border: '1px solid #93C6F0', color: '#1565A7' }}>
-                {success}
+                {interested ? (
+                  <div className="rounded-xl p-3 text-sm font-medium"
+                    style={{ backgroundColor: '#ECFDF5', color: '#059669' }}>
+                    ✅ You've expressed interest — Security will verify and contact you.
+                  </div>
+                ) : (
+                  <>
+                    {showProofBox && (
+                      <textarea
+                        rows={3}
+                        placeholder="Describe something unique about this item to prove ownership (e.g. sticker on back, name tag, serial number)…"
+                        value={proofNotes}
+                        onChange={e => setProofNotes(e.target.value)}
+                        className="w-full text-sm px-3 py-2.5 rounded-xl border outline-none resize-none"
+                        style={{ borderColor: '#DCE8F7', color: '#1A2C45' }}
+                      />
+                    )}
+                    <div className="flex gap-2">
+                      {!showProofBox && (
+                        <button
+                          onClick={() => setShowProofBox(true)}
+                          className="flex-1 text-sm py-2.5 rounded-xl border transition-all"
+                          style={{ borderColor: '#DCE8F7', color: '#1976D2' }}
+                        >
+                          Add proof (optional)
+                        </button>
+                      )}
+                      <button
+                        onClick={handleInterest}
+                        disabled={interestLoading}
+                        className="flex-1 text-sm py-2.5 rounded-xl font-medium text-white transition-all disabled:opacity-60"
+                        style={{ backgroundColor: '#1565A7' }}
+                      >
+                        {interestLoading ? 'Submitting…' : '🙋 This is mine'}
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
-            {error && (
-              <div className="rounded-xl px-4 py-3 mb-3 text-xs"
-                style={{ backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626' }}>
-                {error}
-              </div>
-            )}
-
-            {interest ? (
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs" style={{ color: '#1565A7' }}>✅ You've flagged this item. Security will review.</span>
-                <button onClick={handleRemoveFlag} disabled={flagging}
-                  className="text-xs hover:underline disabled:opacity-50 shrink-0"
-                  style={{ color: '#9CA3AF' }}>
-                  Remove flag
-                </button>
-              </div>
-            ) : showNoteBox ? (
-              <div className="space-y-3">
-                <textarea
-                  value={note}
-                  onChange={e => setNote(e.target.value)}
-                  placeholder="Describe why this is yours — serial number, contents, marks, etc. (optional but helps security verify faster)"
-                  rows={3}
-                  className="w-full rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1565A7] resize-none"
-                  style={{ border: '1.5px solid #DCE8F7', color: '#1A2C45' }}
-                  maxLength={300}
-                />
-                <div className="flex gap-2">
-                  <button onClick={() => setShowNoteBox(false)}
-                    className="flex-1 text-xs py-2 rounded-xl border hover:opacity-70 active:scale-95 transition-all"
-                    style={{ borderColor: '#DCE8F7', color: '#374151' }}>
-                    Cancel
-                  </button>
-                  <button onClick={handleFlag} disabled={flagging}
-                    className="flex-1 text-xs text-white py-2 rounded-xl hover:opacity-90 disabled:opacity-50 font-medium active:scale-95 transition-all"
-                    style={{ backgroundColor: '#1565A7' }}>
-                    {flagging ? '…' : 'Submit Flag'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button onClick={() => setShowNoteBox(true)}
-                className="w-full text-xs text-white py-2.5 rounded-xl hover:opacity-90 active:scale-95 transition-all font-medium"
-                style={{ backgroundColor: '#1565A7' }}>
-                🙋 This is Mine — Flag for Security
-              </button>
-            )}
+            {/* Flag button */}
+            <button
+              onClick={handleFlag}
+              disabled={flagged}
+              className="w-full text-sm py-2.5 rounded-xl border transition-all disabled:opacity-50"
+              style={{ borderColor: '#DCE8F7', color: flagged ? '#9CA3AF' : '#6B7280' }}
+            >
+              {flagged ? '🚩 Reported' : '🚩 Report a problem with this item'}
+            </button>
           </div>
         )}
 
-        {/* Not logged in */}
-        {!user && (
-          <div className="bg-white rounded-2xl border p-5 text-center" style={{ borderColor: '#DCE8F7' }}>
-            <p className="text-sm mb-3" style={{ color: '#6B7280' }}>Log in to flag this item as yours.</p>
-            <button onClick={() => navigate('/login')}
-              className="text-sm text-white px-5 py-2 rounded-xl hover:opacity-90 active:scale-95 transition-all"
-              style={{ backgroundColor: '#1565A7' }}>
-              Log in
-            </button>
+        {/* ── Info for own lost report ── */}
+        {isOwnLostReport && (
+          <div className="bg-white rounded-2xl border p-4" style={{ borderColor: '#DCE8F7' }}>
+            <p className="text-sm" style={{ color: '#6B7280' }}>
+              This is your lost report. We'll notify you if a matching item is found.
+            </p>
           </div>
         )}
 
