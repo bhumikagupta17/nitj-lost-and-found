@@ -30,7 +30,7 @@ function NotifyModal({ item, onClose }) {
   const [done, setDone] = useState(false)
 
   useEffect(() => {
-    supabase.from('lost_reports').select('*, users(name, department)')
+    supabase.from('lost_reports').select('*')
       .eq('status', 'open').order('created_at', { ascending: false })
       .then(({ data }) => setLostReports(data || []))
   }, [])
@@ -78,7 +78,7 @@ function NotifyModal({ item, onClose }) {
                     : { backgroundColor: '#F9FAFB', borderColor: '#DCE8F7' }
                   }>
                   <p className="font-medium" style={{ color: '#1A2C45' }}>{r.title}</p>
-                  <p style={{ color: '#6B7280' }}>{r.users?.name} · {r.category}</p>
+                  <p style={{ color: '#6B7280' }}>{r.category} · {r.last_seen_location || 'Location unknown'}</p>
                 </button>
               ))}
             </div>
@@ -290,12 +290,62 @@ export default function SecurityDesk() {
   }
 
   async function handleClose(itemId) {
-    if (!window.confirm('Confirm the item has been returned to its owner?')) return
     setActionLoading(itemId)
+
+    // 1. Get item details (need reported_by for finder notification)
+    const { data: item } = await supabase
+      .from('found_items').select('id, title, reported_by').eq('id', itemId).single()
+
+    // 2. Mark as closed
     const { error: err } = await supabase
       .from('found_items').update({ status: 'closed' }).eq('id', itemId)
-    if (err) setError(err.message)
-    else setItems(prev => prev.filter(i => i.id !== itemId))
+
+    if (err) { setError(err.message); setActionLoading(null); return }
+
+    // 3. Notify the finder
+    if (item?.reported_by) {
+      await supabase.from('notifications').insert({
+        user_id: item.reported_by,
+        type: 'item_returned',
+        title: 'Case closed — item returned! ✅',
+        body: `The "${item.title}" you found has been returned to its owner. Thank you for helping!`,
+        meta: { item_id: itemId },
+      })
+    }
+
+    // 4. Notify all students who flagged this item
+    const { data: interests } = await supabase
+      .from('interests').select('user_id').eq('item_id', itemId)
+
+    if (interests?.length) {
+      await supabase.from('notifications').insert(
+        interests.map(i => ({
+          user_id: i.user_id,
+          type: 'item_returned',
+          title: 'Your item has been returned! 🎉',
+          body: `The "${item.title}" case is now closed. Visit the Security Desk with your ID if you haven't collected it yet.`,
+          meta: { item_id: itemId },
+        }))
+      )
+    }
+
+    // 5. Close matching lost reports (found via item_match notifications)
+    const { data: matchNotifs } = await supabase
+      .from('notifications')
+      .select('meta')
+      .eq('type', 'item_match')
+      .filter('meta->>item_id', 'eq', itemId)
+
+    const lostReportIds = (matchNotifs || [])
+      .map(n => n.meta?.lost_report_id).filter(Boolean)
+
+    if (lostReportIds.length) {
+      await supabase.from('lost_reports')
+        .update({ status: 'resolved' })
+        .in('id', lostReportIds)
+    }
+
+    setItems(prev => prev.filter(i => i.id !== itemId))
     setActionLoading(null)
   }
 
