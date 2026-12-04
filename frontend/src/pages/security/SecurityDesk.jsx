@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -162,6 +162,16 @@ function ItemCard({ item, onCustody, onClose, actionLoading }) {
           </div>
         )}
 
+        {/* Proof notes from students */}
+        {item.proof_notes?.length > 0 && (
+          <div className="text-xs px-3 py-2 rounded-xl mb-3" style={{ backgroundColor: '#F4F7FB', border: '1px solid #DCE8F7' }}>
+            <p className="font-medium mb-1" style={{ color: '#374151' }}>📝 Student proof notes:</p>
+            {item.proof_notes.map((note, i) => (
+              <p key={i} style={{ color: '#6B7280' }}>{note}</p>
+            ))}
+          </div>
+        )}
+
         {/* Actions */}
         <div className="flex gap-2 flex-wrap">
           <button onClick={() => navigate(`/item/${item.id}`)}
@@ -201,7 +211,7 @@ function ItemCard({ item, onCustody, onClose, actionLoading }) {
 function StatsRow() {
   const [stats, setStats] = useState({ active: '—', in_custody: '—', closed_today: '—' })
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0]
+    const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
     Promise.all([
       supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'active'),
       supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'in_custody'),
@@ -268,15 +278,20 @@ export default function SecurityDesk() {
 
     const ids = (data || []).map(i => i.id)
     let interestCounts = {}
+    let proofNotes = {}
     if (ids.length) {
       const { data: interests } = await supabase
-        .from('interests').select('item_id').in('item_id', ids)
-      ;(interests || []).forEach(({ item_id }) => {
+        .from('interests').select('item_id, proof_note').in('item_id', ids)
+      ;(interests || []).forEach(({ item_id, proof_note }) => {
         interestCounts[item_id] = (interestCounts[item_id] || 0) + 1
+        if (proof_note) {
+          if (!proofNotes[item_id]) proofNotes[item_id] = []
+          proofNotes[item_id].push(proof_note)
+        }
       })
     }
 
-    setItems((data || []).map(i => ({ ...i, interest_count: interestCounts[i.id] || 0 })))
+    setItems((data || []).map(i => ({ ...i, interest_count: interestCounts[i.id] || 0, proof_notes: proofNotes[i.id] || [] })))
     setLoading(false)
   }
 

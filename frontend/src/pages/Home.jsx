@@ -175,7 +175,7 @@ export default function Home() {
             className="text-xl sm:text-3xl font-bold text-white mb-1"
             style={{ fontFamily: "'Lora', 'Georgia', serif" }}
           >
-            {profile ? `Hey, ${profile.name.split(' ')[0]} 👋` : 'Something lost? Someone found it.'}
+            {profile ? `Hey, ${(profile?.name ?? '').split(' ')[0]} 👋` : 'Something lost? Someone found it.'}
           </h1>
           <p className="text-xs sm:text-sm mb-4 sm:mb-6" style={{ color: '#BFDBFE' }}>
             {profile ? 'Someone on campus might have found your stuff.' : 'Browse items found on campus or sign in to post.'}

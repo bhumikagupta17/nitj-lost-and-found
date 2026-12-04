@@ -22,7 +22,7 @@ export default function Login() {
     e.preventDefault()
     setError('')
 
-    if (!form.email.endsWith('@nitj.ac.in')) {
+    if (!form.email.toLowerCase().endsWith('@nitj.ac.in')) {
       setError('Only @nitj.ac.in email addresses are allowed.')
       return
     }
