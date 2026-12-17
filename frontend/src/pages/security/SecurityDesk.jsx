@@ -211,11 +211,12 @@ function ItemCard({ item, onCustody, onClose, actionLoading }) {
 function StatsRow() {
   const [stats, setStats] = useState({ active: '—', in_custody: '—', closed_today: '—' })
   useEffect(() => {
+    // Bug 3 fix: use closed_at column; compare against IST midnight
     const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
     Promise.all([
       supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'active'),
       supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'in_custody'),
-      supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'closed').gte('updated_at', today),
+      supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'closed').gte('closed_at', `${today}T00:00:00+05:30`),
     ]).then(([a, b, c]) => setStats({ active: a.count ?? 0, in_custody: b.count ?? 0, closed_today: c.count ?? 0 }))
   }, [])
 
@@ -280,13 +281,14 @@ export default function SecurityDesk() {
     let interestCounts = {}
     let proofNotes = {}
     if (ids.length) {
+      // Bug 1 fix: use correct column name proof_notes (not proof_note)
       const { data: interests } = await supabase
-        .from('interests').select('item_id, proof_note').in('item_id', ids)
-      ;(interests || []).forEach(({ item_id, proof_note }) => {
+        .from('interests').select('item_id, proof_notes').in('item_id', ids)
+      ;(interests || []).forEach(({ item_id, proof_notes }) => {
         interestCounts[item_id] = (interestCounts[item_id] || 0) + 1
-        if (proof_note) {
+        if (proof_notes) {
           if (!proofNotes[item_id]) proofNotes[item_id] = []
-          proofNotes[item_id].push(proof_note)
+          proofNotes[item_id].push(proof_notes)
         }
       })
     }
@@ -311,9 +313,9 @@ export default function SecurityDesk() {
     const { data: item } = await supabase
       .from('found_items').select('id, title, reported_by').eq('id', itemId).single()
 
-    // 2. Mark as closed
+    // 2. Mark as closed; set closed_at for "Returned Today" stat (Bug 3 fix)
     const { error: err } = await supabase
-      .from('found_items').update({ status: 'closed' }).eq('id', itemId)
+      .from('found_items').update({ status: 'closed', closed_at: new Date().toISOString() }).eq('id', itemId)
 
     if (err) { setError(err.message); setActionLoading(null); return }
 
@@ -329,13 +331,14 @@ export default function SecurityDesk() {
     }
 
     // 4. Notify all students who flagged this item
+    // Bug 1 fix: use correct column name student_id (not user_id)
     const { data: interests } = await supabase
-      .from('interests').select('user_id').eq('item_id', itemId)
+      .from('interests').select('student_id').eq('item_id', itemId)
 
     if (interests?.length) {
       await supabase.from('notifications').insert(
         interests.map(i => ({
-          user_id: i.user_id,
+          user_id: i.student_id,
           type: 'item_returned',
           title: 'Your item has been returned! 🎉',
           body: `The "${item.title}" case is now closed. Visit the Security Desk with your ID if you haven't collected it yet.`,

@@ -14,7 +14,8 @@ function SecurityHome({ profile }) {
 
   useEffect(() => {
     async function load() {
-      const today = new Date().toISOString().slice(0, 10)
+      // Bug 3 fix: use closed_at; compare against IST midnight
+      const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
       const [
         { count: inCustody },
         { count: pending },
@@ -22,8 +23,9 @@ function SecurityHome({ profile }) {
         { data: items },
       ] = await Promise.all([
         supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'in_custody'),
-        supabase.from('claim_interests').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-        supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'closed').gte('updated_at', today),
+        // Bug 2 fix: use 'interests' not 'claim_interests'
+        supabase.from('interests').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'closed').gte('closed_at', `${today}T00:00:00+05:30`),
         supabase.from('found_items').select('id,title,category,location,created_at').eq('status', 'in_custody').order('created_at', { ascending: false }).limit(6),
       ])
       setStats({
@@ -37,10 +39,21 @@ function SecurityHome({ profile }) {
     load()
   }, [])
 
+  // Bug 10 fix: keys now match constants.js CATEGORIES exactly
   const CAT_ICON = {
-    'Mobile Phone': '📱', 'Laptop': '💻', 'Keys': '🔑', 'Wallet': '👛',
-    'Bags': '🎒', 'Spectacles': '👓', 'ID Card': '🪪', 'Stationery': '✏️',
-    'Clothing': '👕', 'Books': '📚', 'Electronics': '🔌', 'Other': '📦',
+    'ID Card':          '🪪',
+    'Laptop / Tablet':  '💻',
+    'Mobile Phone':     '📱',
+    'Earphones':        '🎧',
+    'Keys':             '🔑',
+    'Wallet / Purse':   '👛',
+    'Water Bottle':     '💧',
+    'Books / Notes':    '📚',
+    'Stationery':       '✏️',
+    'Clothing / Jacket':'👕',
+    'Bag / Backpack':   '🎒',
+    'Spectacles':       '👓',
+    'Other':            '📦',
   }
 
   return (
@@ -171,19 +184,21 @@ function SecurityHome({ profile }) {
   )
 }
 
+// Bug 10 fix: keys now match constants.js CATEGORIES exactly
 const CAT_STYLE = {
-  'Mobile Phone':    { icon: '📱', bg: '#D1FAE5', color: '#065F46' },
-  'Laptop':          { icon: '💻', bg: '#DBEAFE', color: '#1E40AF' },
-  'Keys':            { icon: '🔑', bg: '#EDE9FE', color: '#5B21B6' },
-  'Wallet':          { icon: '👛', bg: '#FEF3C7', color: '#92400E' },
-  'Bags':            { icon: '🎒', bg: '#FFEDD5', color: '#9A3412' },
-  'Spectacles':      { icon: '👓', bg: '#FCE7F3', color: '#9D174D' },
-  'ID Card':         { icon: '🪪', bg: '#E0F2FE', color: '#0C4A6E' },
-  'Stationery':      { icon: '✏️', bg: '#F0FDF4', color: '#14532D' },
-  'Clothing':        { icon: '👕', bg: '#FFF7ED', color: '#7C2D12' },
-  'Books':           { icon: '📚', bg: '#F5F3FF', color: '#4C1D95' },
-  'Electronics':     { icon: '🔌', bg: '#ECFDF5', color: '#064E3B' },
-  'Other':           { icon: '📦', bg: '#F3F4F6', color: '#374151' },
+  'ID Card':           { icon: '🪪', bg: '#E0F2FE', color: '#0C4A6E' },
+  'Laptop / Tablet':   { icon: '💻', bg: '#DBEAFE', color: '#1E40AF' },
+  'Mobile Phone':      { icon: '📱', bg: '#D1FAE5', color: '#065F46' },
+  'Earphones':         { icon: '🎧', bg: '#ECFDF5', color: '#064E3B' },
+  'Keys':              { icon: '🔑', bg: '#EDE9FE', color: '#5B21B6' },
+  'Wallet / Purse':    { icon: '👛', bg: '#FEF3C7', color: '#92400E' },
+  'Water Bottle':      { icon: '💧', bg: '#EFF6FF', color: '#1D4ED8' },
+  'Books / Notes':     { icon: '📚', bg: '#F5F3FF', color: '#4C1D95' },
+  'Stationery':        { icon: '✏️', bg: '#F0FDF4', color: '#14532D' },
+  'Clothing / Jacket': { icon: '👕', bg: '#FFF7ED', color: '#7C2D12' },
+  'Bag / Backpack':    { icon: '🎒', bg: '#FFEDD5', color: '#9A3412' },
+  'Spectacles':        { icon: '👓', bg: '#FCE7F3', color: '#9D174D' },
+  'Other':             { icon: '📦', bg: '#F3F4F6', color: '#374151' },
 }
 function getCatStyle(cat) { return CAT_STYLE[cat] || CAT_STYLE['Other'] }
 
@@ -282,7 +297,8 @@ function StudentHome() {
   useEffect(() => {
     async function loadStats() {
       const [{ count: found }, { count: available }, { count: lost }] = await Promise.all([
-        supabase.from('found_items').select('*', { count: 'exact', head: true }).in('status', ['active', 'claimed', 'escalated', 'stored']),
+        // Bug 11 fix: replace 'stored' (unused) with 'in_custody' to match the list below
+        supabase.from('found_items').select('*', { count: 'exact', head: true }).in('status', ['active', 'claimed', 'in_custody', 'escalated']),
         supabase.from('found_items').select('*', { count: 'exact', head: true }).eq('status', 'active'),
         supabase.from('lost_reports').select('*', { count: 'exact', head: true }).eq('status', 'open'),
       ])

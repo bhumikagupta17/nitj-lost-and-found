@@ -127,6 +127,7 @@ function ItemsTab({ navigate }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('all')
+  const [deleteError, setDeleteError] = useState('')
 
   useEffect(() => { loadItems() }, [statusFilter])
 
@@ -146,8 +147,23 @@ function ItemsTab({ navigate }) {
   }
 
   async function handleDelete(id) {
+    setDeleteError('')
+    // ✅ FIXED: clean up photo from storage before deleting DB row
+    const item = items.find(i => i.id === id)
+    if (item?.image_url) {
+      const path = item.image_url.split('/found-items/')[1]
+      if (path) {
+        // Best-effort: log if storage delete fails but don't block the DB delete
+        const { error: storageErr } = await supabase.storage.from('found-items').remove([path])
+        if (storageErr) console.warn('Storage cleanup failed:', storageErr.message)
+      }
+    }
     const { error } = await supabase.from('found_items').delete().eq('id', id)
-    if (!error) setItems(prev => prev.filter(i => i.id !== id))
+    if (error) {
+      setDeleteError('Delete failed — ' + error.message)
+    } else {
+      setItems(prev => prev.filter(i => i.id !== id))
+    }
   }
 
   return (
@@ -167,6 +183,12 @@ function ItemsTab({ navigate }) {
           </button>
         ))}
       </div>
+
+      {deleteError && (
+        <div className="rounded-xl px-4 py-2.5 text-xs" style={{ backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626' }}>
+          {deleteError}
+        </div>
+      )}
 
       {loading ? <Spinner /> : items.length === 0 ? (
         <p className="text-sm text-center py-8" style={{ color: '#9CA3AF' }}>No items found.</p>
@@ -215,6 +237,7 @@ function LostReportsTab({ navigate }) {
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('all')
+  const [deleteError, setDeleteError] = useState('')
 
   useEffect(() => { loadReports() }, [statusFilter])
 
@@ -234,8 +257,13 @@ function LostReportsTab({ navigate }) {
   }
 
   async function handleDelete(id) {
+    setDeleteError('')
     const { error } = await supabase.from('lost_reports').delete().eq('id', id)
-    if (!error) setReports(prev => prev.filter(r => r.id !== id))
+    if (error) {
+      setDeleteError('Delete failed — ' + error.message)
+    } else {
+      setReports(prev => prev.filter(r => r.id !== id))
+    }
   }
 
   return (
@@ -255,6 +283,12 @@ function LostReportsTab({ navigate }) {
           </button>
         ))}
       </div>
+
+      {deleteError && (
+        <div className="rounded-xl px-4 py-2.5 text-xs" style={{ backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626' }}>
+          {deleteError}
+        </div>
+      )}
 
       {loading ? <Spinner /> : reports.length === 0 ? (
         <p className="text-sm text-center py-8" style={{ color: '#9CA3AF' }}>No lost reports.</p>
@@ -302,6 +336,7 @@ function LostReportsTab({ navigate }) {
 function InterestsTab() {
   const [interests, setInterests] = useState([])
   const [loading, setLoading] = useState(true)
+  const [updateError, setUpdateError] = useState('')
 
   useEffect(() => { loadInterests() }, [])
 
@@ -322,18 +357,26 @@ function InterestsTab() {
   }
 
   async function updateStatus(id, status) {
+    setUpdateError('')
     const { error } = await supabase
       .from('interests')
       .update({ status })
       .eq('id', id)
 
-    if (!error) {
+    if (error) {
+      setUpdateError('Update failed — ' + error.message)
+    } else {
       setInterests(prev => prev.map(i => i.id === id ? { ...i, status } : i))
     }
   }
 
   return (
     <div className="space-y-2">
+      {updateError && (
+        <div className="rounded-xl px-4 py-2.5 text-xs" style={{ backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626' }}>
+          {updateError}
+        </div>
+      )}
       {loading ? <Spinner /> : interests.length === 0 ? (
         <p className="text-sm text-center py-8" style={{ color: '#9CA3AF' }}>No interests submitted yet.</p>
       ) : interests.map(item => (

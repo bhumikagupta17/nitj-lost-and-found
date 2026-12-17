@@ -53,12 +53,14 @@ export function useNotifications() {
     setUnreadCount(0)
   }, [user])
 
+//  only decrement if the notification was actually unread
   const markRead = useCallback(async (id) => {
     await supabase.from('notifications').update({ read: true }).eq('id', id)
-    setNotifications(prev =>
-      prev.map(n => n.id === id ? { ...n, read: true } : n)
-    )
-    setUnreadCount(prev => Math.max(0, prev - 1))
+    setNotifications(prev => {
+      const wasUnread = prev.some(n => n.id === id && !n.read)
+      if (wasUnread) setUnreadCount(c => Math.max(0, c - 1))
+      return prev.map(n => n.id === id ? { ...n, read: true } : n)
+    })
   }, [])
 
   return { notifications, unreadCount, loading, markAllRead, markRead, refetch: fetch }
